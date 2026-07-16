@@ -1,0 +1,52 @@
+DESIGN QUESTIONS
+
+1.How would you chunk these documents for embedding, and why? 
+What's different about handling tables vs. prose? 
+
+-> I would use different chunking strategies for prose and 
+tables because they contain information differently
+
+->For prose (vendor contracts, expense reports, invoice descriptions)
+I would use semantic chunking with chunks of around 400–600 tokens and an overlap of 50–100 tokens
+The overlap ensures that information spanning two chunks isn't lost during retrieval
+
+->For tables, I wouldn't treat them like plain text. Tables have relationships between rows and columns, 
+so splitting them arbitrarily would lose context. I would extract tables into a structured format (CSV/JSON) and either embed each row 
+with its headers or chunk logically by sections while preserving the column names.
+ For scanned PDFs, I would first use OCR and table extraction tools before embedding
+
+ -> I would also store metadata such as document type, invoice date, and document ID 
+ along with every chunk to improve filtering during retrieval
+
+ 2.A user asks: "What did we spend with Vendor X in Q2?" Walk through what happens from question to answer.
+
+
+ -> The user's question is converted into an embedding using the embedding model
+
+ ->Before searching I extract structured entities like Vendor X and Q2 using metadata filters
+
+ -> The vector database retrieves the most relevant invoice and expense 
+ chunks matching both the semantic meaning and metadata filters
+
+ ->The retrieved chunks are passed to the LLM along with the original question
+
+ ->The LLM calculates or summarizes the total spending for Vendor X during Q2 
+ using only the retrieved documents
+
+ ->Finally, the chatbot returns the answer along with references to the source invoices or 
+ expense reports so that the user can verify where the numbers came from 
+
+
+ 3.What's one failure mode of naive RAG in finance, and how would you mitigate it?
+
+ -> For example: if the vector search retrieves only some of Vendor Xs invoices, 
+ the LLM might confidently report an incorrect total because it assumes the 
+ retrieved context is complete.
+
+ -> Ways to Fix:
+
+ -> Use metadata filtering (vendor, date range, document type) before semantic search.
+ ->Retrieve multiple relevant chunks instead of relying on a single result.
+ ->Keep citations for every answer so users can verify the source documents.
+ ->For numerical questions like totals or balances, avoid asking the LLM to estimate. 
+ Instead, extract the relevant invoice amounts and perform the aggregation programmatically before presenting the final answer

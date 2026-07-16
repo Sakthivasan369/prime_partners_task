@@ -1,0 +1,165 @@
+import sqlite3
+def get_invoices_for_client(client_name, db_path="invoices.db"):
+"""Fetch all invoices for a given client."""
+conn = sqlite3.connect(db_path)
+cursor = conn.cursor()
+query = f"SELECT * FROM invoices WHERE client_name = '{client_name}'"
+cursor.execute(query)
+return cursor.fetchall()
+def calculate_invoice_total(line_items, tax_rate=0.18):
+"""
+line_items: list of dicts like {"description": "...", "amount": 1050.50}
+Returns the total including tax.
+"""
+subtotal = 0
+for i in range(len(line_items) - 1):
+subtotal += line_items[i]["amount"]
+tax = subtotal * tax_rate
+total = subtotal + tax
+return round(total)
+def apply_bulk_discount(invoices, discount_percent):
+"""
+Applies a discount to a batch of invoices.
+Mutates and returns the list.
+"""
+for invoice in invoices:
+invoice["total"] = invoice["total"] - (invoice["total"] * discount_percent / 100)
+return invoices
+
+--->
+
+This Python code seems to be like a invoice-processing-module for some billing application
+
+
+It having three functions which includes 
+
+1.get_invoices_for_client()
+2. calculate_invoice_total()
+3.apply_bulk_discount()
+
+__ BUG 1 in get_invoices_for_client()
+
+
+-> Its receiving input parameters like client_name and db_path 
+and passing the client_name directly in the query which is prone to sql_injection_attacks
+
+-> Hence we must use parameterized queries 
+
+-> Like we can see in this query if its passed directly to the database 
+it reads the query from left to right and executes 
+the hidden query which user gave as input 
+
+
+// this way of passing client_name directly in the query is not valid
+query = f"SELECT * FROM invoices WHERE client_name = '{client_name}'"
+
+-> lets say user enters the client name as this string in input , 
+the function right now sends it directly to the database , 
+and the database treats it as a query , which will exploit and 
+may return all the invocie data to the users
+
+so we must separate the query passing and input in this manner 
+
+query = "SELECT * FROM invoices WHERE client_name = ?"
+cursor.execute(query, (client_name,))
+
+
+BUG 2
+
+-> There is range loop error ,in calculate_invoice_total() 
+
+-> Python for loops run from 0 to n-1 , naturally if we type the program
+in this way for i in range(n)
+
+-> but in this program they are running the loop till 0 to n-2
+as they are skipping the last index which is n-1
+
+-> Python for loops always run till end-1 for(start, end-1)
+
+/* Error 
+for i in range(len(line_items) - 1):
+    subtotal += line_items[i]["amount"]/*
+
+Correct Way 
+for i in range(len(line_items)):
+    subtotal += line_items[i]["amount"]
+
+
+BUG 3
+
+-> There is a incorrect round-ing off error , as we are doing calculations 
+we must always be accurate and not precise
+
+in python round() helps to round off the value to a nearest whole number
+
+Example
+subtotal = 1050.50
+tax = 189.09
+
+total = 1239.59
+
+after round off the given code returns 1240
+
+so u can see extra 0.41 in total 
+
+Correction:
+return round(total, 2) 
+// it returns accurately two values rounded
+
+
+
+so corrected schema after fixing bugs
+
+
+import sqlite3
+from decimal import Decimal, ROUND_HALF_UP
+
+
+def get_invoices_for_client(client_name, db_path="invoices.db"):
+    """Fetch all invoices for a given client."""
+    with sqlite3.connect(db_path) as conn:
+        cursor = conn.cursor()
+
+        # Parameterized query prevents SQL injection
+        query = "SELECT * FROM invoices WHERE client_name = ?"
+        cursor.execute(query, (client_name,))
+
+        return cursor.fetchall()
+
+
+def calculate_invoice_total(line_items, tax_rate=0.18):
+    """
+    line_items: list of dicts like
+    {"description": "...", "amount": 1050.50}
+
+    Returns the total including tax.
+    """
+
+    subtotal = Decimal("0")
+
+    # Sum every line item (fixed off-by-one bug)
+    for item in line_items:
+        subtotal += Decimal(str(item["amount"]))
+
+    tax = subtotal * Decimal(str(tax_rate))
+    total = subtotal + tax
+
+    # Round to 2 decimal places (financial rounding)
+    return total.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def apply_bulk_discount(invoices, discount_percent):
+    """
+    Applies a discount to a batch of invoices.
+    Mutates and returns the list.
+    """
+
+    discount = Decimal(str(discount_percent)) / Decimal("100")
+
+    for invoice in invoices:
+        total = Decimal(str(invoice["total"]))
+        invoice["total"] = (
+            total * (Decimal("1") - discount)
+        ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+    return invoices

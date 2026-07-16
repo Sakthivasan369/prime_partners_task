@@ -1,0 +1,159 @@
+WE are given a React code which must be resolved without bugs
+
+
+Given Code :
+import React, { useState } from "react";
+function InvoiceList({ invoices }) {
+const [searchTerm, setSearchTerm] = useState("");
+const [filtered, setFiltered] = useState(invoices);
+const handleSearch = (e) => {
+setSearchTerm(e.target.value);
+const result = invoices.filter((inv) =>
+inv.clientName.toLowerCase().includes(searchTerm.toLowerCase())
+);
+setFiltered(result);
+};
+
+return (
+<div>
+<input
+type="text"
+placeholder="Search by client..."
+value={searchTerm}
+onChange={handleSearch}
+/>
+<ul>
+{filtered.map((inv) => (
+<li>{inv.clientName} — ${inv.total}</li>
+))}
+</ul>
+</div>
+);
+}
+export default InvoiceList;
+
+BUG 1 
+
+Here the filter lags by one keystroke 
+
+-> The main reason is the difference between how 
+JavaScript executes code and how React updates state.
+
+->In normal JavaScript, code runs line by line 
+The next line won't execute until the current line finishes.
+
+setSearchTerm(e.target.value);
+
+-> But setSearchTerm() doesn't immediately change the value of searchTerm.
+Instead, React schedules a state update and waits until the current event handler finishes. 
+Only then does React trigger a re-render with the updated state.
+Since JavaScript doesn't wait for that re-render, it immediately moves to the next line
+
+-> At this point, searchTerm still contains the old value, 
+because the component hasn't re-rendered yet.
+
+Example 
+Current searchTerm = "Al"
+
+User types "i"
+
+setSearchTerm("Ali")   // REact schedules the update
+
+filter(..searchTerm...)   // searchTerm is still "Al"
+
+Component re-renders
+
+searchTerm becomes "Ali"
+
+Fixed Code :
+const value = e.target.value;
+
+setSearchTerm(value);
+
+const result = invoices.filter((inv) =>
+    inv.clientName.toLowerCase().includes(value.toLowerCase())
+);
+
+-> value already contains the newest text the user typed, so the filter runs 
+with the correct input immediately, 
+eliminating the one-keystroke delay.
+
+
+BUG 2 - Missing key Prop
+
+1.Every element rendered inside map() must have a unique key.
+without it, React cannot efficiently determine which items changed.
+
+{filtered.map((inv) => (
+    <li>{inv.clientName} - ${inv.total}</li>
+))}
+
+->In this code, every <li> is missing a key, so
+ React doesn't have a unique way to identify each invoice.
+
+-> React uses the key to keep track of 
+which items are added, removed, or updated between renders.
+
+-> Without a key, React has to guess which item from the previous list corresponds to the new one.
+ It can still render the UI, but it may perform unnecessary DOM updates or reuse the wrong element in more complex cases.
+
+ Solution :
+ -> The solution is to provide a unique id for every item
+
+ {filtered.map((inv) => (
+    <li key={inv.id}>
+        {inv.clientName} - ${inv.total}
+    </li>
+))}
+
+-> inv.id is unique for every invoice, so React can
+ correctly identify each list item across renders.
+
+
+ -> This bug maskes React loses the reliable way of tracking 
+ likst items which may lead to inefficient rendering and bugs 
+ when list changes 
+
+
+ Fixed React Code:
+ import React, { useState } from "react";
+
+function InvoiceList({ invoices }) {
+    const [searchTerm, setSearchTerm] = useState("");
+    const [filtered, setFiltered] = useState(invoices);
+
+    const handleSearch = (e) => {
+        const value = e.target.value;
+
+        // Update the search term
+        setSearchTerm(value);
+
+        // Filter using the latest input value
+        const result = invoices.filter((inv) =>
+            inv.clientName.toLowerCase().includes(value.toLowerCase())
+        );
+
+        setFiltered(result);
+    };
+
+    return (
+        <div>
+            <input
+                type="text"
+                placeholder="Search by client..."
+                value={searchTerm}
+                onChange={handleSearch}
+            />
+
+            <ul>
+                {filtered.map((inv) => (
+                    <li key={inv.id}>
+                        {inv.clientName} - ${inv.total}
+                    </li>
+                ))}
+            </ul>
+        </div>
+    );
+}
+
+export default InvoiceList;
